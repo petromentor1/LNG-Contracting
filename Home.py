@@ -1,13 +1,26 @@
 import streamlit as st
 
-st.set_page_config(layout="wide", page_title="LNG Course Master Hub")
+# Update the browser tab title and layout
+st.set_page_config(layout="wide", page_title="LNG Value Chain | Dr. Amjad Shah")
 
-st.title("🏭 GLOMACS LNG Technologies & Production Master Simulator")
+# Main Title and Subtitle
+st.title("🏭 LNG Value Chain")
+st.subheader("By Dr. Amjad Shah, BSc, MSc, MPhil, PhD, FHEA, SPE, MEI, CEng.")
+
 st.markdown("""
-Welcome to the interactive simulation hub for the LNG Course. 
+Welcome to the interactive simulation hub for the LNG Value Chain course. 
 
-Use the **sidebar on the left** to navigate through the different plant models we have built during the course.
+Use the **sidebar on the left** to navigate through the different plant models, thermodynamic simulations, and real-world case studies.
 """)
+
+# Hidden Contact section using st.expander
+with st.expander("📧 Contact & Enquiries"):
+    st.markdown("""
+    For enquiries about this tool or to request a custom version, please contact:
+    **petromentor1@gmail.com**
+    
+    However, please book all trainings via your host Glomacs/PetroKnowledge.
+    """)
 
 st.subheader("📚 Course Modules Available:")
 st.markdown("""
@@ -16,4 +29,4 @@ st.markdown("""
 *   **⚖️ 3. Day 5 Safety & Custody:** Focuses on Gas Chromatograph errors, Wobbe Index flashback, Methane Slip, and Emergency Shutdown (ESD) failures.
 """)
 
-st.info("👈 **Please select a module from the sidebar to begin the simulation.**")
+st.info("👈 **Please select a module from the sidebar to begin.**")
