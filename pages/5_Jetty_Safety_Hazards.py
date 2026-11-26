@@ -5,7 +5,7 @@ import plotly.graph_objects as go
 st.set_page_config(layout="wide", page_title="Jetty Safety & Hazards")
 
 st.title("🚢 Module 1: Jetty Safety, Spills & Exclusion Zones")
-st.markdown("Simulate a catastrophic failure at the LNG loading jetty. Watch the 3D ship, vapor cloud drift, thermal radiation zones, and RPT (Rapid Phase Transition).")
+st.markdown("Simulate a catastrophic failure at the LNG loading jetty. **Scale: 1 unit = 100 meters.** Watch the ship, vapor cloud, and SIGTTO/NFPA 59A regulatory exclusion zones.")
 
 # ==========================================
 # 1. SIDEBAR CONTROLS
@@ -13,9 +13,9 @@ st.markdown("Simulate a catastrophic failure at the LNG loading jetty. Watch the
 st.sidebar.header("🚨 Incident Scenario")
 scenario = st.sidebar.selectbox("Select Scenario", [
     "Normal Operations (No Spill)",
-    "Jetty Rupture (ESD Fails, ERC Fails)",
-    "Jetty Rupture (ERC Activates)",
-    "Tanker Drift (Mooring Failure)"
+    "Loading Arm Rupture (ESD Fails)",
+    "Loading Arm Rupture (ESD Activates)",
+    "Tanker Drift (ERC Shears)"
 ])
 
 st.sidebar.header("🌬️ Environmental Conditions")
@@ -25,8 +25,8 @@ ignition_source = st.sidebar.radio("Ignition Source Present?", ["No", "Yes (Vapo
 foam_system = st.sidebar.checkbox("High-Expansion Foam System Active", value=False)
 
 st.sidebar.header("🛡️ Mitigation & Physics")
-bund_walls = st.sidebar.checkbox("Containment Bund Walls (Dikes) Present", value=True, help="If checked, liquid stays on land. If unchecked, it flows into the ocean causing RPT.")
-spill_volume = st.sidebar.slider("Spill Volume (m³)", 100, 5000, 1000, 100)
+bund_walls = st.sidebar.checkbox("Containment Bund Walls (Dikes) Present", value=True)
+spill_volume = st.sidebar.slider("Spill Volume (m³)", 100, 10000, 2000, 100)
 
 # ==========================================
 # 2. PHYSICS & LOGIC ENGINE
@@ -37,31 +37,28 @@ rpt_triggered = False
 fire_active = False
 vapor_cloud_active = False
 
-# Determine Spill Location
 if is_spill:
-    if "ERC Activates" in scenario:
-        spill_volume = spill_volume * 0.1 # ERC limits spill
+    if "ERC Shears" in scenario:
+        spill_volume = min(spill_volume, 500) # ERC limits spill
         spill_location = "Jetty"
     else:
         spill_location = "Shore" if bund_walls else "Water"
 
-    # RPT Logic (Rapid Phase Transition)
     if spill_location == "Water":
         rpt_triggered = True
-        vapor_cloud_active = True # RPT creates massive vapor
+        vapor_cloud_active = True 
     
-    # Cloud & Fire Logic
     if ignition_source == "Yes (Vapor Cloud Ignites)":
         fire_active = True
-        vapor_cloud_active = False # Cloud consumed by fire
+        vapor_cloud_active = False 
     elif ignition_source == "Yes (Pool Fire)":
-        if not vapor_cloud_active: # Ignites liquid directly
+        if not vapor_cloud_active: 
             fire_active = True
 
-# Exclusion Zones (Meters) based on spill volume and wind
-lethal_radius = (spill_volume ** 0.5) * 1.5
-injury_radius = lethal_radius * 2.0
-safe_radius = lethal_radius * 3.5
+# Regulatory Zones (Radius in units where 1 unit = 100m)
+lethal_radius = 5.0     # 500 meters
+injury_radius = 10.0    # 1000 meters
+evac_radius = 16.0      # 1600 meters
 
 # ==========================================
 # 3. 3D GEOMETRY (Helper Functions)
@@ -80,74 +77,96 @@ def draw_cylinder(x, y, z_base, height, radius, color, opacity=1.0):
     y_grid = y + radius * np.sin(theta_grid)
     return go.Surface(x=x_grid, y=y_grid, z=z_grid, colorscale=[[0, color], [1, color]], showscale=False, opacity=opacity, hoverinfo="skip")
 
-def add_label(x, y, z, text, color='black'):
-    return go.Scatter3d(x=[x], y=[y], z=[z], mode='text', text=[text], textfont=dict(size=14, color=color), showlegend=False)
+def draw_flat_circle(x, y, z, radius, color, opacity, line_color):
+    """Draws a perfect flat circle with a thick border on the ground."""
+    theta = np.linspace(0, 2*np.pi, 100)
+    x_circle = x + radius * np.cos(theta)
+    y_circle = y + radius * np.sin(theta)
+    z_circle = np.full_like(theta, z)
+    
+    # Fill
+    fill_trace = go.Scatter3d(x=x_circle, y=y_circle, z=z_circle, mode='lines', 
+                              fill='toself', fillcolor=color, line=dict(width=0), 
+                              opacity=opacity, showlegend=False, hoverinfo="skip")
+    # Border
+    line_trace = go.Scatter3d(x=x_circle, y=y_circle, z=z_circle, mode='lines', 
+                              line=dict(color=line_color, width=4), showlegend=False, hoverinfo="skip")
+    return [fill_trace, line_trace]
+
+def add_label(x, y, z, text, color='black', size=12):
+    return go.Scatter3d(x=[x], y=[y], z=[z], mode='text', text=[text], 
+                        textfont=dict(size=size, color=color, family='Arial Black'), showlegend=False)
 
 # ==========================================
-# 4. STATIC ENVIRONMENT
+# 4. STATIC ENVIRONMENT (1 unit = 100m)
 # ==========================================
 static_traces = []
 
 # Ocean (Water)
-static_traces.append(draw_box(-30, -15, -0.5, 0.5, 20, 30, '#1E90FF', opacity=0.6))
+static_traces.append(draw_box(-40, -25, -0.5, 0.5, 30, 50, '#1E90FF', opacity=0.6))
 # Shore (Land)
-static_traces.append(draw_box(-10, -15, -0.5, 0.5, 40, 30, '#8B4513', opacity=0.8))
+static_traces.append(draw_box(-10, -25, -0.5, 0.5, 50, 50, '#8B4513', opacity=0.8))
 
-# The Ship (LNG Carrier)
-static_traces.append(draw_box(-25, -4, 0, 5, 12, 8, '#2F4F4F')) # Hull
-static_traces.append(add_label(-19, 0, 6, "LNG Carrier", 'white'))
-# Ship Tanks (Spheres/Cylinders on deck)
-static_traces.append(draw_cylinder(-23, 0, 5, 2, 2, '#F3F4F6'))
-static_traces.append(draw_cylinder(-19, 0, 5, 2, 2, '#F3F4F6'))
-static_traces.append(draw_cylinder(-15, 0, 5, 2, 2, '#F3F4F6'))
+# THE SHIP (Massive LNG Carrier)
+# Hull
+static_traces.append(draw_box(-25, -3, 0, 3, 12, 6, '#2F4F4F')) 
+# Superstructure / Bridge
+static_traces.append(draw_box(-14, -2, 3, 3, 2, 4, '#F3F4F6'))
+# Cargo Tanks (Deck)
+static_traces.append(draw_cylinder(-23, 0, 3, 2, 2.5, '#E5E7EB'))
+static_traces.append(draw_cylinder(-19, 0, 3, 2, 2.5, '#E5E7EB'))
+static_traces.append(add_label(-20, 0, 6, "LNG Carrier (300m)", 'black'))
 
-# The Jetty / Loading Arms
-static_traces.append(draw_box(-13, -2, 0, 2, 6, 4, '#A9A9A9')) # Jetty Platform
-static_traces.append(add_label(-10, 0, 3, "Loading Arms"))
-# Loading Arms (Pipes)
-static_traces.append(draw_cylinder(-13, -1, 2, 3, 0.3, '#FF8C00')) # Arm 1
-static_traces.append(draw_cylinder(-13, 1, 2, 3, 0.3, '#FF8C00'))  # Arm 2
+# THE JETTY & LOADING ARMS
+static_traces.append(draw_box(-12, -1.5, 0, 1.5, 4, 3, '#A9A9A9')) # Jetty Platform
+# Loading Arms
+static_traces.append(draw_cylinder(-12, -0.5, 1.5, 2.5, 0.3, '#FF8C00'))
+static_traces.append(draw_cylinder(-12, 0.5, 1.5, 2.5, 0.3, '#FF8C00'))
+static_traces.append(add_label(-11, 0, 4.5, "Loading Arms"))
 
-# Shore Terminal & Tanks
-static_traces.append(draw_cylinder(10, -5, 0, 6, 4, '#F3F4F6')) # Tank 1
-static_traces.append(draw_cylinder(10, 5, 0, 6, 4, '#F3F4F6'))  # Tank 2
-static_traces.append(add_label(10, -5, 7, "LNG Tank 1"))
-static_traces.append(add_label(10, 5, 7, "LNG Tank 2"))
-
-# Bund Walls (Containment)
+# SHORE TERMINAL (Tanks & Bund Walls)
 if bund_walls:
-    # Draw a square wall around the tanks
-    static_traces.append(draw_box(4, -11, 0, 1.5, 12, 0.5, '#696969')) # South wall
-    static_traces.append(draw_box(4, 10.5, 0, 1.5, 12, 0.5, '#696969')) # North wall
-    static_traces.append(draw_box(3.5, -11, 0, 1.5, 0.5, 21.5, '#696969')) # West wall
-    static_traces.append(draw_box(16, -11, 0, 1.5, 0.5, 21.5, '#696969')) # East wall
-    static_traces.append(add_label(10, 12, 2, "Bund Walls (Active)"))
+    # Bund Walls (Dikes) 500m from jetty (x=5)
+    static_traces.append(draw_box(1, -4, 0, 1, 8, 0.5, '#696969')) 
+    static_traces.append(draw_box(1, 3.5, 0, 1, 8, 0.5, '#696969')) 
+    static_traces.append(draw_box(0.5, -4, 0, 1, 0.5, 8, '#696969')) 
+    static_traces.append(draw_box(8.5, -4, 0, 1, 0.5, 8, '#696969'))
+
+static_traces.append(draw_cylinder(4, -2, 0, 4, 1.5, '#F3F4F6')) # Tank 1
+static_traces.append(draw_cylinder(4, 2, 0, 4, 1.5, '#F3F4F6'))  # Tank 2
+static_traces.append(add_label(4, 0, 5, "LNG Tanks"))
 
 # ==========================================
-# 5. DYNAMIC HAZARDS (Exclusion Zones & Hazards)
+# 5. REGULATORY EXCLUSION ZONES
+# ==========================================
+# Center of the exclusion zones is the Jetty (x=-11, y=0)
+zone_x, zone_y = -11, 0
+
+# 1600m Evacuation Zone (NFPA 59A / SIGTTO)
+static_traces.extend(draw_flat_circle(zone_x, zone_y, -0.1, evac_radius, 'rgba(255, 255, 0, 0.1)', 0.1, 'yellow'))
+static_traces.append(add_label(zone_x + evac_radius, 0, 0, "1600m Public Evacuation Zone", 'goldenrod'))
+
+# 1000m Injury Zone (12.5 kW/m² Thermal Radiation)
+static_traces.extend(draw_flat_circle(zone_x, zone_y, -0.05, injury_radius, 'rgba(255, 165, 0, 0.2)', 0.2, 'orange'))
+static_traces.append(add_label(zone_x + injury_radius, 0, 0, "1000m Injury Zone", 'darkorange'))
+
+# 500m Lethal Zone (37.5 kW/m² Thermal Radiation)
+static_traces.extend(draw_flat_circle(zone_x, zone_y, 0.0, lethal_radius, 'rgba(255, 0, 0, 0.3)', 0.3, 'red'))
+static_traces.append(add_label(zone_x + lethal_radius, 0, 0, "500m Lethal Zone", 'red'))
+
+# ==========================================
+# 6. DYNAMIC HAZARDS (Spills, Clouds, Fire)
 # ==========================================
 if is_spill:
-    # Spill Liquid Pool
     if spill_location == "Water":
-        static_traces.append(draw_cylinder(-20, 0, -0.1, 0.2, 3, '#FFD700', opacity=0.8)) # Spreading on water
+        static_traces.append(draw_cylinder(-15, 0, -0.1, 0.2, 2, '#FFD700', opacity=0.8)) 
         if rpt_triggered:
-            static_traces.append(add_label(-20, 0, 3, "🌊 RAPID PHASE TRANSITION", 'red'))
+            static_traces.append(add_label(-15, 0, 1, "🌊 RAPID PHASE TRANSITION", 'red'))
     elif spill_location == "Shore":
-        static_traces.append(draw_cylinder(-2, 0, 0, 0.2, 2, '#FFD700', opacity=0.8)) # Spreading on land
-        
-    # Thermal Radiation / Exclusion Zones
-    # We draw flat circles on the ground
-    # Safe Zone (Yellow)
-    static_traces.append(draw_cylinder(0, 0, -0.1, 0.1, safe_radius/10, '#F1C40F', opacity=0.2))
-    # Injury Zone (Orange)
-    static_traces.append(draw_cylinder(0, 0, -0.1, 0.1, injury_radius/10, '#E67E22', opacity=0.3))
-    # Lethal Zone (Red)
-    static_traces.append(draw_cylinder(0, 0, -0.1, 0.1, lethal_radius/10, '#E74C3C', opacity=0.5))
-    
-    static_traces.append(add_label(0, 0, 1, f"Lethal Zone\n< {lethal_radius:.0f}m", 'white'))
+        static_traces.append(draw_cylinder(-8, 0, 0, 0.2, 2, '#FFD700', opacity=0.8)) 
 
 # ==========================================
-# 6. ANIMATION FRAMES (Cloud Dispersion & Fire)
+# 7. ANIMATION FRAMES
 # ==========================================
 frames = []
 num_frames = 40
@@ -156,60 +175,55 @@ for i in range(num_frames):
     frame_traces = static_traces.copy()
     t = i / num_frames
     
-    # 1. Vapor Cloud Dispersion
+    # Vapor Cloud Dispersion
     if vapor_cloud_active:
-        # Cloud drifts based on wind direction and speed
         rad = np.radians(wind_direction)
-        dist = t * wind_speed * 2
-        cloud_x = 0 + dist * np.cos(rad)
-        cloud_y = 0 + dist * np.sin(rad)
+        dist = t * wind_speed * 1.5
+        cloud_x = zone_x + dist * np.cos(rad)
+        cloud_y = zone_y + dist * np.sin(rad)
         
-        # Create a giant vapor cloud
-        # Using a semi-transparent large sphere or cluster of scatter points
-        cloud_size = 20 + (t * 30) # Expands as it drifts
+        cloud_size = 3 + (t * 5) 
         frame_traces.append(go.Mesh3d(
-            x=[cloud_x-2, cloud_x+2, cloud_x+2, cloud_x-2, cloud_x-2, cloud_x+2, cloud_x+2, cloud_x-2],
-            y=[cloud_y-2, cloud_y-2, cloud_y+2, cloud_y+2, cloud_y-2, cloud_y-2, cloud_y+2, cloud_y+2],
-            z=[0, 0, 0, 0, 3, 3, 3, 3],
-            color='#D3D3D3', opacity=0.4, hoverinfo="skip"
+            x=[cloud_x-cloud_size, cloud_x+cloud_size, cloud_x+cloud_size, cloud_x-cloud_size, cloud_x-cloud_size, cloud_x+cloud_size, cloud_x+cloud_size, cloud_x-cloud_size],
+            y=[cloud_y-cloud_size, cloud_y-cloud_size, cloud_y+cloud_size, cloud_y+cloud_size, cloud_y-cloud_size, cloud_y-cloud_size, cloud_y+cloud_size, cloud_y+cloud_size],
+            z=[0, 0, 0, 0, cloud_size, cloud_size, cloud_size, cloud_size],
+            color='#D3D3D3', opacity=0.5, hoverinfo="skip"
         ))
-        frame_traces.append(add_label(cloud_x, cloud_y, 4, "⚠️ FLAMMABLE VAPOR CLOUD", 'black'))
+        frame_traces.append(add_label(cloud_x, cloud_y, cloud_size+1, "☁️ FLAMMABLE VAPOR CLOUD", 'black'))
         
-    # 2. Fire / Explosion
+    # Fire / Explosion
     if fire_active:
-        # Generate random fire particles
-        np.random.seed(i) # Changes every frame for flickering effect
-        num_fire_particles = 100
-        fire_x = np.random.uniform(-5, 5, num_fire_particles)
-        fire_y = np.random.uniform(-5, 5, num_fire_particles)
-        fire_z = np.random.uniform(0, 8, num_fire_particles)
+        np.random.seed(i) 
+        num_fire = 150
+        fire_x = np.random.uniform(zone_x-4, zone_x+4, num_fire)
+        fire_y = np.random.uniform(zone_y-4, zone_y+4, num_fire)
+        fire_z = np.random.uniform(0, 5, num_fire)
         
-        # If vapor cloud ignites, the fire is massive and covers the cloud area
         if "Vapor Cloud" in ignition_source:
-            fire_x = np.random.uniform(-10, 10, num_fire_particles)
-            fire_y = np.random.uniform(-10, 10, num_fire_particles)
-            fire_z = np.random.uniform(0, 15, num_fire_particles)
-        
+            fire_x = np.random.uniform(zone_x-8, zone_x+8, num_fire)
+            fire_y = np.random.uniform(zone_y-8, zone_y+8, num_fire)
+            fire_z = np.random.uniform(0, 10, num_fire)
+            
         frame_traces.append(go.Scatter3d(
             x=fire_x, y=fire_y, z=fire_z, mode='markers',
-            marker=dict(size=10, color=np.random.choice(['red', 'orange', 'yellow'], num_fire_particles), opacity=0.8),
+            marker=dict(size=8, color=np.random.choice(['red', 'orange', 'yellow'], num_fire), opacity=0.8),
             showlegend=False
         ))
-        frame_traces.append(add_label(0, 0, 10, "🔥 THERMAL RADIATION (FIRE)", 'red'))
+        frame_traces.append(add_label(zone_x, zone_y, 10, "🔥 THERMAL RADIATION (FIRE)", 'red'))
 
     frames.append(go.Frame(data=frame_traces, name=str(i)))
 
 # ==========================================
-# 7. BUILD THE FIGURE
+# 8. BUILD THE FIGURE
 # ==========================================
 fig = go.Figure(data=frames[0].data, frames=frames)
 fig.update_layout(
     scene=dict(
-        xaxis=dict(visible=False, range=[-25, 20]),
-        yaxis=dict(visible=False, range=[-15, 15]),
+        xaxis=dict(visible=False, range=[-30, 25]),
+        yaxis=dict(visible=False, range=[-20, 20]),
         zaxis=dict(visible=False, range=[0, 15]),
-        camera=dict(eye=dict(x=0.5, y=-2.5, z=1.0)),
-        aspectmode='manual', aspectratio=dict(x=1.5, y=1, z=0.8)
+        camera=dict(eye=dict(x=0.2, y=-2.8, z=1.5)), # Drone view
+        aspectmode='manual', aspectratio=dict(x=1.5, y=1, z=0.5)
     ),
     updatemenus=[dict(type="buttons", showactive=False, x=0.05, y=0,
         buttons=[
@@ -220,38 +234,40 @@ fig.update_layout(
 )
 
 # ==========================================
-# 8. DASHBOARD METRICS
+# 9. DASHBOARD METRICS
 # ==========================================
 st.subheader("📊 Hazard Assessment Dashboard")
 
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Spill Volume", f"{spill_volume} m³" if is_spill else "0 m³")
 c2.metric("Spill Location", spill_location, delta_color="inverse")
-c3.metric("Vapor Cloud Drift", f"{wind_speed * 10:.0f} km/h" if vapor_cloud_active else "N/A")
+c3.metric("Vapor Cloud Drift", f"{wind_speed * 3.6:.0f} km/h" if vapor_cloud_active else "N/A")
 c4.metric("RPT Hazard", "TRIGGERED" if rpt_triggered else "N/A", delta_color="inverse")
 
 if rpt_triggered:
-    st.error("🌊 **RAPID PHASE TRANSITION (RPT):** The LNG has spilled directly onto the warm ocean water. The water has flashed instantly to steam, causing a physical explosion (overpressure) with no ignition source required. The vapor cloud is now drifting.")
+    st.error("🌊 **RAPID PHASE TRANSITION (RPT):** The LNG has spilled directly onto the warm ocean water. The water has flashed instantly to steam, causing a physical explosion (overpressure) with no ignition source required.")
 elif fire_active:
-    st.error("🔥 **CATASTROPHIC FIRE:** The vapor cloud or liquid pool has found an ignition source. Thermal radiation exceeds 37.5 kW/m² within the lethal zone. Immediate evacuation is required.")
+    st.error("🔥 **CATASTROPHIC FIRE:** The vapor cloud or liquid pool has found an ignition source. Thermal radiation exceeds 37.5 kW/m² within the red 500m lethal zone. Immediate evacuation of the yellow 1600m zone is required.")
 elif is_spill and not bund_walls:
     st.warning("⚠️ **HAZARD:** ESD failed and Bund Walls are OFF. LNG is spreading freely, increasing the vaporization rate and the size of the exclusion zone.")
 elif is_spill and bund_walls:
     st.success("✅ **MITIGATION:** ESD failed, but the liquid is contained within the Bund Walls. The exclusion zone is strictly limited to the dike area.")
 else:
-    st.success("✅ **NORMAL OPERATIONS:** No spills detected.")
+    st.success("✅ **NORMAL OPERATIONS:** No spills detected. Ship is securely moored.")
 
 st.plotly_chart(fig, use_container_width=True)
 
 # ==========================================
-# 9. TEACHING CONTEXT
+# 10. TEACHING CONTEXT
 # ==========================================
-with st.expander("📖 Module 1 Teaching Context: Exclusion Zones & Hazards"):
+with st.expander("📖 Module 1 Teaching Context: SIGTTO & NFPA 59A Regulations"):
     st.markdown("""
-    *   **Thermal Radiation Zones (QRA):**
-        *   **< 4.7 kW/m² (Yellow):** Safe for humans, but you cannot stay indefinitely.
-        *   **12.5 kW/m² (Orange):** Pain after 20 seconds, wood ignites.
-        *   **37.5 kW/m² (Red):** 100% fatality, equipment destruction. This is your "Lethal Zone".
-    *   **Why Bund Walls (Dikes) Matter:** If LNG spills in a bund wall, it forms a pool of limited surface area. If it spills into the ocean (or outside a bund), the surface area is infinite, causing a massive increase in boil-off rate and vapor cloud size.
-    *   **The Emergency Release Coupling (ERC):** When the ship drifts (e.g., mooring failure), the ERC physically shears in half, closing both valves instantly. In the "ERC Activates" scenario, the spill is limited to 10% of the pipe inventory. If it fails (like in the Skikda incident), the entire ship's inventory can drain.
+    **The Regulatory Zones (NFPA 59A & SIGTTO):**
+    *   **🔴 500m Lethal Zone (Red Circle):** Represents the area where thermal radiation would exceed 37.5 kW/m² in a worst-case pool fire. This is 100% fatality and total equipment destruction.
+    *   **🟠 1000m Injury Zone (Orange Circle):** Represents 12.5 kW/m². This is the threshold for severe pain after 20 seconds and the ignition point for wood/cellulose.
+    *   **🟡 1600m Evacuation Zone (Yellow Circle):** This is roughly 1 mile. Under SIGTTO guidelines, this is the public safety exclusion zone. If a flammable vapor cloud drifts beyond this point, the surrounding civilian population must be evacuated.
+    
+    **The Physics of the Spill:**
+    *   **Bund Walls (Dikes):** If the LNG is contained on land within the dikes (Shore spill), it forms a small pool. The heat transfer from the ground is slow, and the vapor cloud is manageable.
+    *   **Water Spill (RPT):** If the ship drifts, the loading arm snaps, and LNG pours into the ocean. Because the water is vastly warmer than the LNG, it flashes violently into steam. This steam expansion physically throws unvaporized LNG into the air, forming a massive, drifting flammable cloud.
     """)
