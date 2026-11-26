@@ -78,20 +78,24 @@ def draw_cylinder(x, y, z_base, height, radius, color, opacity=1.0):
     return go.Surface(x=x_grid, y=y_grid, z=z_grid, colorscale=[[0, color], [1, color]], showscale=False, opacity=opacity, hoverinfo="skip")
 
 def draw_flat_circle(x, y, z, radius, color, opacity, line_color):
-    """Draws a perfect flat circle with a thick border on the ground."""
+    """Draws a perfect flat circle using Mesh3d instead of Scatter3d."""
     theta = np.linspace(0, 2*np.pi, 100)
     x_circle = x + radius * np.cos(theta)
     y_circle = y + radius * np.sin(theta)
     z_circle = np.full_like(theta, z)
     
-    # Fill
-    fill_trace = go.Scatter3d(x=x_circle, y=y_circle, z=z_circle, mode='lines', 
-                              fill='toself', fillcolor=color, line=dict(width=0), 
-                              opacity=opacity, showlegend=False, hoverinfo="skip")
-    # Border
-    line_trace = go.Scatter3d(x=x_circle, y=y_circle, z=z_circle, mode='lines', 
-                              line=dict(color=line_color, width=4), showlegend=False, hoverinfo="skip")
-    return [fill_trace, line_trace]
+    # Create a filled circle using Mesh3d
+    mesh = go.Mesh3d(
+        x=x_circle, y=y_circle, z=z_circle, 
+        color=color, opacity=opacity, 
+        delaunayaxis='z', hoverinfo="skip", showlegend=False
+    )
+    # Create the outline
+    line = go.Scatter3d(
+        x=x_circle, y=y_circle, z=z_circle, mode='lines', 
+        line=dict(color=line_color, width=4), showlegend=False, hoverinfo="skip"
+    )
+    return [mesh, line]
 
 def add_label(x, y, z, text, color='black', size=12):
     return go.Scatter3d(x=[x], y=[y], z=[z], mode='text', text=[text], 
@@ -126,32 +130,30 @@ static_traces.append(add_label(-11, 0, 4.5, "Loading Arms"))
 
 # SHORE TERMINAL (Tanks & Bund Walls)
 if bund_walls:
-    # Bund Walls (Dikes) 500m from jetty (x=5)
     static_traces.append(draw_box(1, -4, 0, 1, 8, 0.5, '#696969')) 
     static_traces.append(draw_box(1, 3.5, 0, 1, 8, 0.5, '#696969')) 
     static_traces.append(draw_box(0.5, -4, 0, 1, 0.5, 8, '#696969')) 
     static_traces.append(draw_box(8.5, -4, 0, 1, 0.5, 8, '#696969'))
 
-static_traces.append(draw_cylinder(4, -2, 0, 4, 1.5, '#F3F4F6')) # Tank 1
-static_traces.append(draw_cylinder(4, 2, 0, 4, 1.5, '#F3F4F6'))  # Tank 2
+static_traces.append(draw_cylinder(4, -2, 0, 4, 1.5, '#F3F4F6')) 
+static_traces.append(draw_cylinder(4, 2, 0, 4, 1.5, '#F3F4F6'))  
 static_traces.append(add_label(4, 0, 5, "LNG Tanks"))
 
 # ==========================================
 # 5. REGULATORY EXCLUSION ZONES
 # ==========================================
-# Center of the exclusion zones is the Jetty (x=-11, y=0)
 zone_x, zone_y = -11, 0
 
 # 1600m Evacuation Zone (NFPA 59A / SIGTTO)
-static_traces.extend(draw_flat_circle(zone_x, zone_y, -0.1, evac_radius, 'rgba(255, 255, 0, 0.1)', 0.1, 'yellow'))
+static_traces.extend(draw_flat_circle(zone_x, zone_y, -0.1, evac_radius, 'rgba(255, 255, 0, 0.15)', 0.15, 'yellow'))
 static_traces.append(add_label(zone_x + evac_radius, 0, 0, "1600m Public Evacuation Zone", 'goldenrod'))
 
 # 1000m Injury Zone (12.5 kW/m² Thermal Radiation)
-static_traces.extend(draw_flat_circle(zone_x, zone_y, -0.05, injury_radius, 'rgba(255, 165, 0, 0.2)', 0.2, 'orange'))
+static_traces.extend(draw_flat_circle(zone_x, zone_y, -0.05, injury_radius, 'rgba(255, 165, 0, 0.3)', 0.3, 'orange'))
 static_traces.append(add_label(zone_x + injury_radius, 0, 0, "1000m Injury Zone", 'darkorange'))
 
 # 500m Lethal Zone (37.5 kW/m² Thermal Radiation)
-static_traces.extend(draw_flat_circle(zone_x, zone_y, 0.0, lethal_radius, 'rgba(255, 0, 0, 0.3)', 0.3, 'red'))
+static_traces.extend(draw_flat_circle(zone_x, zone_y, 0.0, lethal_radius, 'rgba(255, 0, 0, 0.5)', 0.5, 'red'))
 static_traces.append(add_label(zone_x + lethal_radius, 0, 0, "500m Lethal Zone", 'red'))
 
 # ==========================================
@@ -222,7 +224,7 @@ fig.update_layout(
         xaxis=dict(visible=False, range=[-30, 25]),
         yaxis=dict(visible=False, range=[-20, 20]),
         zaxis=dict(visible=False, range=[0, 15]),
-        camera=dict(eye=dict(x=0.2, y=-2.8, z=1.5)), # Drone view
+        camera=dict(eye=dict(x=0.2, y=-2.8, z=1.5)),
         aspectmode='manual', aspectratio=dict(x=1.5, y=1, z=0.5)
     ),
     updatemenus=[dict(type="buttons", showactive=False, x=0.05, y=0,
