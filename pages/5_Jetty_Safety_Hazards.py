@@ -4,7 +4,7 @@ import plotly.graph_objects as go
 
 st.set_page_config(layout="wide", page_title="Jetty Safety & Hazards")
 
-st.title("🚢 Module 1: Jetty Safety, Spills & Exclusion Zones")
+st.title("🚢 Jetty Safety, Spills & Exclusion Zones")
 st.markdown("Simulate a catastrophic failure at the LNG loading jetty. **Scale: 1 unit = 100 meters.** Watch the ship, vapor cloud, and SIGTTO/NFPA 59A regulatory exclusion zones.")
 
 # ==========================================
